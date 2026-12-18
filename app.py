@@ -129,10 +129,11 @@ def render_auth_screen(supabase):
 
 
 def main():
+    supabase = get_supabase()
+
     session = st.session_state.get("session")
     if session and getattr(session, "access_token", None):
         supabase.postgrest.auth(session.access_token)
-    supabase = get_supabase()
 
     if "user" not in st.session_state or st.session_state["user"] is None:
         render_auth_screen(supabase)
