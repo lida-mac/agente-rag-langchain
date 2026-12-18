@@ -1,6 +1,13 @@
+streamlit
+python-dotenv
 langchain
+langchain-openai
 langchain-community
 langchain-text-splitters
-langchain-google-genai
-python-dotenv
-streamlit
+langchain-postgres
+langgraph
+langgraph-checkpoint-postgres
+psycopg[binary]
+supabase
+pypdf
+requests

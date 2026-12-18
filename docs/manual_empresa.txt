@@ -1,0 +1,5 @@
+Política de Soporte Técnico - TechNova
+Horario de atención: Lunes a viernes de 08:00 a 18:00.
+Tiempo de respuesta estándar: Máximo 24 horas hábiles para incidencias normales y 2 horas para incidencias críticas.
+Para restablecer la contraseña del portal interno, el usuario debe ingresar a portal.technova.local/recuperar y confirmar el código enviado a su correo institucional.
+El teletrabajo está permitido hasta 3 días por semana previa aprobación del líder de equipo.
