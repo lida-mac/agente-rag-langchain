@@ -13,13 +13,23 @@ st.set_page_config(page_title="Agente IA · RAG + Herramientas", layout="wide")
 
 
 @st.cache_resource
-def get_supabase():
+def get_supabase_client():
     url = os.getenv("SUPABASE_URL")
     key = os.getenv("SUPABASE_ANON_KEY")
     if not url or not key:
         st.error("Faltan SUPABASE_URL o SUPABASE_ANON_KEY en variables de entorno.")
         st.stop()
     return create_client(url, key)
+
+
+def apply_session_token(client, session):
+    token = getattr(session, "access_token", None) if session else None
+    if not token:
+        return
+    try:
+        client.postgrest.auth(token)
+    except Exception:
+        pass
 
 
 def get_database_url() -> str:
@@ -30,9 +40,9 @@ def get_database_url() -> str:
     return db_url
 
 
-def list_user_conversations(supabase, user_id: str):
+def list_user_conversations(client, user_id: str):
     res = (
-        supabase.table("conversations")
+        client.table("conversations")
         .select("thread_id, title, created_at")
         .eq("user_id", user_id)
         .order("created_at", desc=True)
@@ -41,23 +51,22 @@ def list_user_conversations(supabase, user_id: str):
     return res.data or []
 
 
-def create_conversation(supabase, user_id: str, title: str = "Nueva conversación") -> str:
+def create_conversation(client, user_id: str, title: str = "Nueva conversación") -> str:
     thread_id = f"thread_{user_id}_{uuid.uuid4().hex[:12]}"
-    supabase.table("conversations").insert(
+    client.table("conversations").insert(
         {"user_id": user_id, "thread_id": thread_id, "title": title}
     ).execute()
     return thread_id
 
 
-def update_conversation_title(supabase, thread_id: str, title: str):
+def update_conversation_title(client, thread_id: str, title: str):
     clean_title = title.strip()[:50] or "Conversación"
-    supabase.table("conversations").update({"title": clean_title}).eq(
+    client.table("conversations").update({"title": clean_title}).eq(
         "thread_id", thread_id
     ).execute()
 
 
 def load_thread_messages(thread_id: str):
-    """Recupera mensajes guardados por PostgresSaver para continuar una conversación."""
     db_url = get_database_url()
     messages = []
     try:
@@ -73,7 +82,11 @@ def load_thread_messages(thread_id: str):
                 msg_type = getattr(m, "type", None) or (
                     m.get("role") if isinstance(m, dict) else None
                 )
-                content = getattr(m, "content", None) if not isinstance(m, dict) else m.get("content")
+                content = (
+                    getattr(m, "content", None)
+                    if not isinstance(m, dict)
+                    else m.get("content")
+                )
                 if isinstance(content, list):
                     content = "".join(
                         part.get("text", "") if isinstance(part, dict) else str(part)
@@ -90,7 +103,7 @@ def load_thread_messages(thread_id: str):
     return messages
 
 
-def render_auth_screen(supabase):
+def render_auth_screen(client):
     st.title("Agente IA · Iniciar sesión o registrarse")
     tab_login, tab_register = st.tabs(["Iniciar sesión", "Registrarse"])
 
@@ -99,7 +112,7 @@ def render_auth_screen(supabase):
         password = st.text_input("Contraseña", type="password", key="login_pass")
         if st.button("Entrar", type="primary"):
             try:
-                auth_res = supabase.auth.sign_in_with_password(
+                auth_res = client.auth.sign_in_with_password(
                     {"email": email, "password": password}
                 )
                 st.session_state["session"] = auth_res.session
@@ -110,10 +123,12 @@ def render_auth_screen(supabase):
 
     with tab_register:
         reg_email = st.text_input("Correo electrónico", key="reg_email")
-        reg_password = st.text_input("Contraseña (mín. 6 caracteres)", type="password", key="reg_pass")
+        reg_password = st.text_input(
+            "Contraseña (mín. 6 caracteres)", type="password", key="reg_pass"
+        )
         if st.button("Crear cuenta"):
             try:
-                auth_res = supabase.auth.sign_up(
+                auth_res = client.auth.sign_up(
                     {"email": reg_email, "password": reg_password}
                 )
                 if auth_res.session:
@@ -129,24 +144,24 @@ def render_auth_screen(supabase):
 
 
 def main():
-    supabase = get_supabase()
+    client = get_supabase_client()
+    apply_session_token(client, st.session_state.get("session"))
 
-    session = st.session_state.get("session")
-    if session and getattr(session, "access_token", None):
-        supabase.postgrest.auth(session.access_token)
-
-    if "user" not in st.session_state or st.session_state["user"] is None:
-        render_auth_screen(supabase)
+    user = st.session_state.get("user")
+    if not user:
+        render_auth_screen(client)
         return
 
-    user = st.session_state["user"]
     user_id = user.id
     user_email = getattr(user, "email", "usuario")
 
     with st.sidebar:
         st.caption(f"Sesión: {user_email}")
         if st.button("Cerrar sesión"):
-            supabase.auth.sign_out()
+            try:
+                client.auth.sign_out()
+            except Exception:
+                pass
             st.session_state.clear()
             st.rerun()
 
@@ -154,15 +169,15 @@ def main():
         st.subheader("Conversaciones")
 
         if st.button("+ Nueva conversación", use_container_width=True, type="primary"):
-            new_thread = create_conversation(supabase, user_id)
+            new_thread = create_conversation(client, user_id)
             st.session_state["active_thread_id"] = new_thread
             st.rerun()
 
-        convos = list_user_conversations(supabase, user_id)
+        convos = list_user_conversations(client, user_id)
         if not convos:
-            active_thread = create_conversation(supabase, user_id)
+            active_thread = create_conversation(client, user_id)
             st.session_state["active_thread_id"] = active_thread
-            convos = list_user_conversations(supabase, user_id)
+            convos = list_user_conversations(client, user_id)
 
         if "active_thread_id" not in st.session_state:
             st.session_state["active_thread_id"] = convos[0]["thread_id"]
@@ -186,7 +201,9 @@ def main():
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    prompt = st.chat_input("Escribe tu pregunta (ej. políticas de soporte o clima en Manta)...")
+    prompt = st.chat_input(
+        "Escribe tu pregunta (ej. políticas de soporte o clima en Manta)..."
+    )
     if prompt:
         with st.chat_message("user"):
             st.markdown(prompt)
@@ -199,13 +216,12 @@ def main():
                     reply = f"Ocurrió un error al consultar el agente: {e}"
             st.markdown(reply)
 
-        # Si era una conversación nueva, ponerle un título corto con el primer mensaje
-        current_convos = list_user_conversations(supabase, user_id)
+        current_convos = list_user_conversations(client, user_id)
         current_match = next(
             (c for c in current_convos if c["thread_id"] == active_thread_id), None
         )
         if current_match and current_match.get("title") == "Nueva conversación":
-            update_conversation_title(supabase, active_thread_id, prompt)
+            update_conversation_title(client, active_thread_id, prompt)
 
         st.rerun()
 
