@@ -91,7 +91,7 @@ def run_agent_turn(user_message: str, thread_id: str) -> str:
     if not database_url:
         raise ValueError("Falta DATABASE_URL en .env")
 
-    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2)
+    llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", temperature=0.2)
     tools = [search_knowledge_base, get_weather_forecast]
 
     with PostgresSaver.from_conn_string(database_url) as checkpointer:
