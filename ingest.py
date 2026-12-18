@@ -3,7 +3,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_community.document_loaders import PyPDFLoader, TextLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_openai import OpenAIEmbeddings
+from langchain_openai import GoogleGenerativeAIEmbeddings
 from langchain_postgres import PGVector
 
 load_dotenv()
@@ -52,8 +52,7 @@ def main():
     )
     chunks = splitter.split_documents(raw_docs)
 
-    embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-
+    embeddings = GoogleGenerativeAIEmbeddings(model="models/text-embedding-004")
     PGVector.from_documents(
         documents=chunks,
         embedding=embeddings,

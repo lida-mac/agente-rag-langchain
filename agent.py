@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 import requests
 from langchain.agents import create_agent
 from langchain.tools import tool
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_postgres import PGVector
 from langgraph.checkpoint.postgres import PostgresSaver
 
@@ -23,7 +23,7 @@ def _get_vectorstore() -> PGVector:
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
         raise ValueError("Falta DATABASE_URL en .env")
-    embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+    embeddings = GoogleGenerativeAIEmbeddings(model="text-embedding-3-small")
     return PGVector(
         embeddings=embeddings,
         collection_name=COLLECTION_NAME,
@@ -91,7 +91,7 @@ def run_agent_turn(user_message: str, thread_id: str) -> str:
     if not database_url:
         raise ValueError("Falta DATABASE_URL en .env")
 
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2)
+    llm = ChatGoogleGenerativeAI(model="gpt-4o-mini", temperature=0.2)
     tools = [search_knowledge_base, get_weather_forecast]
 
     with PostgresSaver.from_conn_string(database_url) as checkpointer:
